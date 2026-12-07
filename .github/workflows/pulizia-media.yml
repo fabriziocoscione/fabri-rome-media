@@ -2,7 +2,7 @@
 # La routine dell'agente non può eliminare branch (proxy GitHub: eliminazione negata, creazione e push consentiti).
 # Quando Metricool ha acquisito il media (bozza riletta con media su static.metricool.com), l'agente aggiunge al
 # branch m/<nome> un commit con il file ACQUISITO (tools/media_pubblico.py rimuovi). Questo workflow, con il token
-# del repository, elimina SOLO i branch m/* il cui ultimo commit contiene ACQUISITO. Non tocca main né altri branch,
+# del repository (avviato dal push del commit ACQUISITO, che contiene anche questo file, oppure ogni 30 minuti), elimina SOLO i branch m/* il cui ultimo commit contiene ACQUISITO. Non tocca main né altri branch,
 # non legge segreti, non esegue codice dei branch.
 name: Pulizia media acquisiti
 on:
@@ -10,7 +10,7 @@ on:
     - cron: "*/30 * * * *"
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, "m/**"]
 permissions:
   contents: write
 concurrency:
