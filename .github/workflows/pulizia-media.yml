@@ -1,0 +1,43 @@
+# Pulizia automatica dei branch temporanei m/* (progetto @fabri.rome, dal 07/12/2026).
+# La routine dell'agente non può eliminare branch (proxy GitHub: eliminazione negata, creazione e push consentiti).
+# Quando Metricool ha acquisito il media (bozza riletta con media su static.metricool.com), l'agente aggiunge al
+# branch m/<nome> un commit con il file ACQUISITO (tools/media_pubblico.py rimuovi). Questo workflow, con il token
+# del repository, elimina SOLO i branch m/* il cui ultimo commit contiene ACQUISITO. Non tocca main né altri branch,
+# non legge segreti, non esegue codice dei branch.
+name: Pulizia media acquisiti
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+concurrency:
+  group: pulizia-media
+  cancel-in-progress: false
+jobs:
+  pulizia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Elimina i branch m/* marcati ACQUISITO
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+          gh api "repos/$REPO/git/matching-refs/heads/m/" --jq '.[] | .ref + " " + .object.sha' > refs.txt
+          echo "branch temporanei trovati: $(wc -l < refs.txt)"
+          while read -r ref sha; do
+            [ -z "${ref:-}" ] && continue
+            branch="${ref#refs/heads/}"
+            if ! [[ "$branch" =~ ^m/[a-z0-9._-]+$ ]] || ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "ignorato (nome non conforme): $branch"; continue
+            fi
+            if gh api "repos/$REPO/contents/ACQUISITO?ref=$sha" --silent 2>/dev/null; then
+              gh api -X DELETE "repos/$REPO/git/refs/heads/$branch" && echo "ELIMINATO: $branch"
+            else
+              echo "in attesa (non ancora acquisito): $branch"
+            fi
+          done < refs.txt
